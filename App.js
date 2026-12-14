@@ -195,12 +195,8 @@ const BottomNavigation = ({ active, onNavigate }) => {
           onPress={() => onNavigate(item.key)}
           activeOpacity={0.7}
         >
-          <View
-            style={[
-              styles.navIconContainer,
-              active === item.key && styles.activeNavIcon,
-            ]}
-          >
+          <View style={styles.navIconContainer}>
+            {active === item.key && <View style={styles.activeNavCircle} />}
             <Ionicons
               name={active === item.key ? item.activeIcon : item.icon}
               size={24}
@@ -835,6 +831,9 @@ function AppContent({ onScreenChange }) {
           style={{ flex: 1 }}
           source={{ uri: `${BASE_URL}/geo-map/?embed=1` }}
           startInLoadingState
+          // Pinch zoom is handled inside the map window, so the page and tables stay still.
+          setBuiltInZoomControls={false}
+          setDisplayZoomControls={false}
         />
         <BottomNavigation active="map" onNavigate={handleNavigation} />
       </View>
@@ -1266,6 +1265,7 @@ function AppContent({ onScreenChange }) {
     return (
       <View style={styles.qrScreen}>
         <StatusBar barStyle="light-content" />
+        <SettingsHeader title="Scan QR code" />
 
         <View style={styles.qrArea}>
           {cameraReady ? (
@@ -1297,8 +1297,6 @@ function AppContent({ onScreenChange }) {
               style={styles.qrContent}
               pointerEvents="none"
             >
-              <Text style={styles.qrTitle}>Scan QR code</Text>
-
               <View style={styles.qrFrame}>
                 <View style={[styles.qrCorner, styles.cornerTopLeft]} />
                 <View style={[styles.qrCorner, styles.cornerTopRight]} />

@@ -332,7 +332,7 @@ const styles = StyleSheet.create({
   },
 
   aboutPhotoOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(36, 60, 44, 0.55)',
   },
 
@@ -717,7 +717,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
 
-  activeNavIcon: {
+  // Its own view, so the highlight is always drawn as a circle.
+  activeNavCircle: {
+    position: 'absolute',
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     backgroundColor: '#DFF478',
   },
 
@@ -737,7 +742,7 @@ const styles = StyleSheet.create({
   },
 
   modalBackdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.35)',
   },
 
@@ -845,16 +850,15 @@ const styles = StyleSheet.create({
   },
 
   qrOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(36,60,44,0.55)',
   },
 
   qrContent: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 24,
-    paddingTop: 40,
   },
 
   qrTitle: {
@@ -870,7 +874,6 @@ const styles = StyleSheet.create({
     height: 250,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 100,
   },
 
   qrCorner: {
@@ -939,7 +942,7 @@ const styles = StyleSheet.create({
 
   // QR RESULT SCREENS
   qrDim: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(36,60,44,0.7)',
   },
 
