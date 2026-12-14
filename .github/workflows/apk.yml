@@ -1,0 +1,35 @@
+# Builds an installable Android file on GitHub and attaches it to a Release.
+# To build again: GitHub > Actions > Build APK > Run workflow.
+name: Build APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/apk.yml']
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci
+      - run: npx expo prebuild --platform android --no-install
+      - run: ./gradlew assembleRelease
+        working-directory: android
+      - name: Publish the APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          STAMP=$(TZ=Asia/Singapore date +%Y-%m-%d_%H%M)
+          cp android/app/build/outputs/apk/release/app-release.apk "GRAVE_$STAMP.apk"
+          gh release create "apk-$GITHUB_RUN_NUMBER" "GRAVE_$STAMP.apk" --title "GRAVE Android app $STAMP SGT" --notes "Test build for Android phones."
