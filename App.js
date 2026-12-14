@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import styles from './styles/AppStyles';
 import { api, BASE_URL } from './lib/api';
 import { WebView } from 'react-native-webview';
+import { findTribute } from './lib/tributes';
 
 import {
   View,
@@ -292,8 +293,8 @@ function AppContent({ onScreenChange }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRecord, setSelectedRecord] = useState(null);
 
-  // VIRTUAL MAP: which marked spot to open ('' = whole map)
-  const [mapSpot, setMapSpot] = useState('');
+  // TRIBUTE POP-UP (null = closed)
+  const [tribute, setTribute] = useState(null);
 
   // QR STATES
   const [permission, requestPermission] = useCameraPermissions();
@@ -550,6 +551,14 @@ function AppContent({ onScreenChange }) {
   const filteredRecords = records;
 
 
+  // CLOSE THE TRIBUTE AND GO BACK TO SCANNING
+  // The short pause stops the same code from reopening before the phone is moved.
+  const closeTribute = () => {
+    setTribute(null);
+    setTimeout(() => setScanLocked(false), 1500);
+  };
+
+
   // OPEN QR SCANNER
   const openScanner = () => {
     setScanLocked(false);
@@ -567,11 +576,10 @@ function AppContent({ onScreenChange }) {
     const raw = String(data).trim();
     setScannedData(raw);
 
-    // The three tribute QR codes point at the Geographical Interactive Map.
-    const spot = raw.match(/\/geo-map\/#(location\d+)$/);
-    if (spot && raw.startsWith(BASE_URL)) {
-      setMapSpot(spot[1]);
-      setScreen('virtualMap');
+    // The three location QR codes open a tribute pop-up over the scanner.
+    const found = findTribute(raw, BASE_URL);
+    if (found) {
+      setTribute(found);
       return;
     }
 
@@ -809,7 +817,6 @@ function AppContent({ onScreenChange }) {
       setSearchQuery('');
       setScreen('searchRecords');
     } else if (destination === 'map') {
-      setMapSpot('');
       setScreen('virtualMap');
     } else if (destination === 'qr') {
       openScanner();
@@ -826,7 +833,7 @@ function AppContent({ onScreenChange }) {
         <SettingsHeader title="Virtual Map" />
         <WebView
           style={{ flex: 1 }}
-          source={{ uri: `${BASE_URL}/geo-map/?embed=1${mapSpot ? '#' + mapSpot : ''}` }}
+          source={{ uri: `${BASE_URL}/geo-map/?embed=1` }}
           startInLoadingState
         />
         <BottomNavigation active="map" onNavigate={handleNavigation} />
@@ -1331,6 +1338,31 @@ function AppContent({ onScreenChange }) {
             </View>
           )}
         </View>
+
+        <Modal
+          visible={tribute !== null}
+          transparent
+          animationType="fade"
+          onRequestClose={closeTribute}
+        >
+          {tribute && (
+            <View style={styles.tributeOverlay}>
+              <View style={styles.tributeCard}>
+                <ScrollView contentContainerStyle={styles.tributeContent}>
+                  <Image source={tribute.photo} style={styles.tributePhoto} resizeMode="contain" />
+                  <Text style={styles.tributeTitle}>{tribute.title}</Text>
+                  {tribute.text.map((paragraph) => (
+                    <Text key={paragraph} style={styles.tributeText}>{paragraph}</Text>
+                  ))}
+                </ScrollView>
+
+                <TouchableOpacity style={styles.tributeClose} onPress={closeTribute}>
+                  <Text style={styles.tributeCloseText}>Close</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+        </Modal>
 
         <BottomNavigation
           active="qr"

@@ -1545,6 +1545,60 @@ const styles = StyleSheet.create({
   },
 
   // LOG OUT CONFIRMATION
+  tributeOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(16, 38, 27, 0.85)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+
+  tributeCard: {
+    width: '100%',
+    maxWidth: 420,
+    maxHeight: '90%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    overflow: 'hidden',
+  },
+
+  tributeContent: {
+    padding: 18,
+  },
+
+  tributePhoto: {
+    width: '100%',
+    height: 220,
+    marginBottom: 14,
+  },
+
+  tributeTitle: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 20,
+    color: '#1F2933',
+    marginBottom: 10,
+  },
+
+  tributeText: {
+    fontFamily: 'Inter_400Regular',
+    fontSize: 15,
+    lineHeight: 22,
+    color: '#1F2933',
+    marginBottom: 10,
+  },
+
+  tributeClose: {
+    backgroundColor: '#7A9445',
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+
+  tributeCloseText: {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 16,
+    color: '#FFFFFF',
+  },
+
   logoutOverlay: {
     flex: 1,
     backgroundColor: '#3374B4',
