@@ -1,11 +1,8 @@
 // IMPORTS
 import React, { useState, useEffect, useRef } from 'react';
-import * as Linking from 'expo-linking';
-import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import styles from './styles/AppStyles';
-import { supabase } from './lib/supabase';
-import { decode } from 'base64-arraybuffer';
+import { api } from './lib/api';
 
 import {
   View,
@@ -42,7 +39,7 @@ const graveBackground = require('./assets/images/grave-background.png');
 const cemeteryPhoto = require('./assets/images/cemetery-photo.png');
 
 
-// HELPERS: SUPABASE ROW -> RECORD
+// HELPERS: DATABASE ROW -> RECORD
 const fmtDate = (d) =>
   d
     ? new Date(d + 'T00:00:00').toLocaleDateString('en-US', {
@@ -290,9 +287,6 @@ function AppContent({ onScreenChange }) {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
-  // PROFILE PHOTO
-  const [profileImage, setProfileImage] = useState(null);
-
   // SEARCH STATES
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRecord, setSelectedRecord] = useState(null);
@@ -330,21 +324,21 @@ function AppContent({ onScreenChange }) {
 
   // LOAD PROFILE + SAVED MEMORIALS AFTER LOGIN
   const loadProfile = async (uid) => {
-    const { data, error } = await supabase
+    const { data, error } = await api
       .from('user_management')
       .select('*')
       .eq('id', uid)
       .single();
 
     if (error || !data) {
-      await supabase.auth.signOut();
+      await api.auth.signOut();
       Alert.alert('Account Error', 'We could not load your account.');
       return false;
     }
 
 
     if (data.role !== 'user') {
-      await supabase.auth.signOut();
+      await api.auth.signOut();
       Alert.alert(
         'Login Failed',
         'This app is for users only. Admins should log in on the admin website.'
@@ -353,7 +347,7 @@ function AppContent({ onScreenChange }) {
     }
 
     if (data.status !== 'active') {
-      await supabase.auth.signOut();
+      await api.auth.signOut();
       Alert.alert(
         'Account Not Active',
         data.status === 'pending'
@@ -365,17 +359,16 @@ function AppContent({ onScreenChange }) {
 
     setUserId(uid);
     setFullName(data.full_name || '');
-    setMobileNumber(data.mobile_number || '');
-    setProfileImage(data.avatar_url || null);
+    setMobileNumber(data.phone || '');
     setEmail(data.email || '');
 
-    supabase
+    api
       .from('user_management')
       .update({ last_active: new Date().toISOString() })
       .eq('id', uid)
       .then(() => {});
 
-    const { data: saved } = await supabase
+    const { data: saved } = await api
       .from('saved_memorials')
       .select('grave_management(*)')
       .eq('user_id', uid);
@@ -390,7 +383,7 @@ function AppContent({ onScreenChange }) {
   useEffect(() => {
     const minSplash = new Promise((resolve) => setTimeout(resolve, 3000));
 
-    const restore = supabase.auth
+    const restore = api.auth
       .getSession()
       .then(({ data }) =>
         data.session ? loadProfile(data.session.user.id) : false
@@ -398,25 +391,8 @@ function AppContent({ onScreenChange }) {
       .catch(() => false);
 
     Promise.all([restore, minSplash]).then(([ok]) => {
-      setScreen((current) =>
-        current === 'emailVerified' ? current : ok ? 'dashboard' : 'welcome'
-      );
+      setScreen(ok ? 'dashboard' : 'welcome');
     });
-  }, []);
-
-
-    // SHOW "EMAIL VERIFIED" WHEN THE VERIFICATION LINK OPENS THE APP
-  useEffect(() => {
-    const handleUrl = (url) => {
-      if (url && url.includes('email-verified')) {
-        setScreen('emailVerified');
-      }
-    };
-
-    Linking.getInitialURL().then(handleUrl);
-    const sub = Linking.addEventListener('url', ({ url }) => handleUrl(url));
-
-    return () => sub.remove();
   }, []);
 
 
@@ -454,7 +430,7 @@ function AppContent({ onScreenChange }) {
     }
 
     const timer = setTimeout(async () => {
-      const { data, error } = await supabase
+      const { data, error } = await api
         .from('grave_management')
         .select('*')
         .eq('status', 'occupied')
@@ -471,80 +447,6 @@ function AppContent({ onScreenChange }) {
   }, [searchQuery]);
 
 
-  // UPLOAD AVATAR TO SUPABASE STORAGE
-  const uploadAvatar = async (base64) => {
-    const path = `${userId}/avatar.jpg`;
-
-    const { error } = await supabase.storage
-      .from('avatars')
-      .upload(path, decode(base64), { contentType: 'image/jpeg', upsert: true });
-
-    if (error) throw error;
-
-    const { data } = supabase.storage.from('avatars').getPublicUrl(path);
-    const url = `${data.publicUrl}?t=${Date.now()}`;
-
-    const { data: updated, error: dbError } = await supabase
-      .from('user_management')
-      .update({ avatar_url: url })
-      .eq('id', userId)
-      .select('id');
-
-    if (dbError) throw dbError;
-
-    if (!updated || updated.length === 0) {
-      throw new Error('Photo uploaded but the link was not saved (blocked by RLS).');
-    }
-
-    return url;
-  };
-
-
-  // CHANGE PROFILE PHOTO
-  const handleChangePhoto = async () => {
-    try {
-      const permissionResult =
-        await ImagePicker.requestMediaLibraryPermissionsAsync();
-
-      if (!permissionResult.granted) {
-        Alert.alert(
-          'Permission Required',
-          'Please allow access to your photo library to change your profile photo.',
-          [{ text: 'OK' }]
-        );
-        return;
-      }
-
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.7,
-        base64: true,
-      });
-
-      if (!result.canceled && result.assets?.length > 0) {
-        const asset = result.assets[0];
-
-        if (!asset.base64) {
-          throw new Error('Could not read the selected photo.');
-        }
-
-        setProfileImage(asset.uri); // show it immediately
-
-        const url = await uploadAvatar(asset.base64);
-        setProfileImage(url); // switch to the saved version
-      }
-    } catch (error) {
-      console.log('Image Picker Error:', error);
-      Alert.alert(
-        'Photo Error',
-        error?.message || 'Unable to update your profile photo. Please try again.'
-      );
-    }
-  };
-
-
   // TELL THE WRAPPER WHENEVER THE SCREEN CHANGES
   useEffect(() => {
     onScreenChange(screen);
@@ -554,6 +456,13 @@ function AppContent({ onScreenChange }) {
     return null;
   }
 
+  const initials = (fullName || 'Guest')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join('');
+
 
   // LOGIN
   const handleLogin = async () => {
@@ -562,7 +471,7 @@ function AppContent({ onScreenChange }) {
       return;
     }
 
-    const { data, error } = await supabase.auth.signInWithPassword({
+    const { data, error } = await api.auth.signInWithPassword({
       email: email.trim(),
       password,
     });
@@ -597,13 +506,10 @@ function AppContent({ onScreenChange }) {
     }
 
 
-    const { error } = await supabase.auth.signUp({
+    const { error } = await api.auth.signUp({
       email: email.trim(),
       password,
-      options: {
-        data: { full_name: fullName.trim() },
-        emailRedirectTo: 'grave://email-verified',
-      },
+      fullName: fullName.trim(),
     });
 
     if (error) {
@@ -612,7 +518,7 @@ function AppContent({ onScreenChange }) {
     }
 
     // No access until an admin approves the account
-    await supabase.auth.signOut();
+    await api.auth.signOut();
     setPassword('');
     setConfirmPassword('');
     Alert.alert(
@@ -625,19 +531,18 @@ function AppContent({ onScreenChange }) {
 
   // LOG OUT
   const handleLogout = async () => {
-    await supabase.auth.signOut();
+    await api.auth.signOut();
     setUserId(null);
     setFullName('');
     setEmail('');
     setMobileNumber('');
-    setProfileImage(null);
     setPassword('');
     setSavedMemorials([]);
     setScreen('welcome');
   };
 
 
-  // SEARCH RESULTS (loaded from Supabase)
+  // SEARCH RESULTS (loaded from the server)
   const filteredRecords = records;
 
 
@@ -661,7 +566,7 @@ function AppContent({ onScreenChange }) {
     try {
       const qrId = raw.replace(/^grave:\/\/qr\//i, '');
 
-      const { data: qr, error: qrError } = await supabase
+      const { data: qr, error: qrError } = await api
         .from('qr_management')
         .select('*')
         .eq('qr_id', qrId)
@@ -676,7 +581,7 @@ function AppContent({ onScreenChange }) {
       }
 
       // linked_plot stores the grave's id, not its plot number
-      const { data: grave, error: graveError } = await supabase
+      const { data: grave, error: graveError } = await api
         .from('grave_management')
         .select('*')
         .eq('id', qr.linked_plot)
@@ -716,7 +621,7 @@ function AppContent({ onScreenChange }) {
       return;
     }
 
-    const { error } = await supabase
+    const { error } = await api
       .from('saved_memorials')
       .insert({ user_id: userId, grave_id: record.dbId });
 
@@ -737,7 +642,7 @@ function AppContent({ onScreenChange }) {
 
   // REMOVE SAVED MEMORIAL
   const handleRemoveMemorial = async (record) => {
-    const { data, error } = await supabase
+    const { data, error } = await api
       .from('saved_memorials')
       .delete()
       .eq('user_id', userId)
@@ -750,7 +655,7 @@ function AppContent({ onScreenChange }) {
     }
 
     if (!data || data.length === 0) {
-      Alert.alert('Not removed', 'The server blocked this change. Check the RLS policies.');
+      Alert.alert('Not removed', 'The server did not remove it. Please try again.');
       return;
     }
 
@@ -806,9 +711,9 @@ function AppContent({ onScreenChange }) {
       return;
     }
 
-    const { data, error } = await supabase
+    const { data, error } = await api
       .from('user_management')
-      .update({ full_name: fullName.trim(), mobile_number: digits || null })
+      .update({ full_name: fullName.trim(), phone: digits || null })
       .eq('id', userId)
       .select('id');
 
@@ -818,7 +723,7 @@ function AppContent({ onScreenChange }) {
     }
 
     if (!data || data.length === 0) {
-      Alert.alert('Not saved', 'The server blocked this update. Check the RLS policies.');
+      Alert.alert('Not saved', 'The server did not save it. Please try again.');
       return;
     }
 
@@ -839,7 +744,7 @@ function AppContent({ onScreenChange }) {
       return;
     }
 
-    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    const { error } = await api.auth.updateUser({ password: newPassword });
 
     if (error) {
       Alert.alert('Error', error.message);
@@ -860,7 +765,7 @@ function AppContent({ onScreenChange }) {
       return;
     }
 
-    const { error } = await supabase.from('feedback_management').insert({
+    const { error } = await api.from('feedback_management').insert({
       name: fullName,
       email,
       message: feedbackText.trim() || null,
@@ -902,11 +807,6 @@ function AppContent({ onScreenChange }) {
       setScreen('settings');
     }
   };
-
-   // SCREEN: EMAIL VERIFIED
-  if (screen === 'emailVerified') {
-    return <EmailVerifiedScreen onContinue={() => setScreen('login')} />;
-  }
 
   // SCREEN 0: SPLASH
   if (screen === 'splash') {
@@ -1672,15 +1572,9 @@ function AppContent({ onScreenChange }) {
         {/* PROFILE PHOTO (OVERLAPS THE BLUE HEADER) */}
         <View style={styles.settingsAvatarWrap}>
           <View style={styles.settingsAvatar}>
-            {profileImage ? (
-              <Image
-                source={{ uri: profileImage }}
-                style={styles.profileImage}
-                resizeMode="cover"
-              />
-            ) : (
-              <Ionicons name="person" size={42} style={styles.settingsAvatarIcon} />
-            )}
+            <Text style={{ fontSize: 30, fontWeight: '700', color: '#2E5E3E' }}>
+              {initials}
+            </Text>
           </View>
         </View>
 
@@ -1803,24 +1697,10 @@ function AppContent({ onScreenChange }) {
 
         {/* CLICKABLE PROFILE PHOTO (OVERLAPS THE BLUE HEADER) */}
         <View style={styles.settingsAvatarWrap}>
-          <TouchableOpacity
-            style={styles.settingsAvatar}
-            activeOpacity={0.7}
-            onPress={handleChangePhoto}
-          >
-            {profileImage ? (
-              <Image
-                source={{ uri: profileImage }}
-                style={styles.profileImage}
-                resizeMode="cover"
-              />
-            ) : (
-              <Ionicons name="person" size={42} style={styles.settingsAvatarIcon} />
-            )}
-          </TouchableOpacity>
-
-          <View style={styles.avatarBadge} pointerEvents="none">
-            <Ionicons name="camera" size={12} color="#FFFFFF" />
+          <View style={styles.settingsAvatar}>
+            <Text style={{ fontSize: 30, fontWeight: '700', color: '#2E5E3E' }}>
+              {initials}
+            </Text>
           </View>
         </View>
 
@@ -1829,15 +1709,6 @@ function AppContent({ onScreenChange }) {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* CHANGE PHOTO BUTTON */}
-          <TouchableOpacity
-            onPress={handleChangePhoto}
-            activeOpacity={0.7}
-            style={styles.changePhotoTouchable}
-          >
-            <Text style={styles.changePhotoText}>Change photo</Text>
-          </TouchableOpacity>
-
           <FormInput
             label="Full Name"
             placeholder="Enter your full name"
@@ -2171,24 +2042,6 @@ function AppContent({ onScreenChange }) {
         />
       </View>
     </Background>
-  );
-}
-
-function EmailVerifiedScreen({ onContinue }) {
-  return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: '#fff' }}>
-      <Text style={{ fontSize: 48 }}>✅</Text>
-      <Text style={{ fontSize: 24, fontWeight: 'bold', marginTop: 16 }}>Email Verified</Text>
-      <Text style={{ fontSize: 16, textAlign: 'center', marginTop: 8, color: '#555' }}>
-        Your email has been confirmed. Your account will be reviewed by an admin before you can log in.
-      </Text>
-      <TouchableOpacity
-        onPress={onContinue}
-        style={{ marginTop: 24, backgroundColor: '#2e7d32', paddingVertical: 12, paddingHorizontal: 32, borderRadius: 8 }}
-      >
-        <Text style={{ color: '#fff', fontSize: 16 }}>Go to Login</Text>
-      </TouchableOpacity>
-    </View>
   );
 }
 
