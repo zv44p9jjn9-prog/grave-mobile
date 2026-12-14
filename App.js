@@ -2,7 +2,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import styles from './styles/AppStyles';
-import { api } from './lib/api';
+import { api, BASE_URL } from './lib/api';
+import { WebView } from 'react-native-webview';
 
 import {
   View,
@@ -291,6 +292,9 @@ function AppContent({ onScreenChange }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRecord, setSelectedRecord] = useState(null);
 
+  // VIRTUAL MAP: which marked spot to open ('' = whole map)
+  const [mapSpot, setMapSpot] = useState('');
+
   // QR STATES
   const [permission, requestPermission] = useCameraPermissions();
   const [scanLocked, setScanLocked] = useState(false);
@@ -563,6 +567,14 @@ function AppContent({ onScreenChange }) {
     const raw = String(data).trim();
     setScannedData(raw);
 
+    // The three tribute QR codes point at the Geographical Interactive Map.
+    const spot = raw.match(/\/geo-map\/#(location\d+)$/);
+    if (spot && raw.startsWith(BASE_URL)) {
+      setMapSpot(spot[1]);
+      setScreen('virtualMap');
+      return;
+    }
+
     try {
       const qrId = raw.replace(/^grave:\/\/qr\//i, '');
 
@@ -797,16 +809,30 @@ function AppContent({ onScreenChange }) {
       setSearchQuery('');
       setScreen('searchRecords');
     } else if (destination === 'map') {
-      Alert.alert(
-        'Virtual Map',
-        'The cemetery map will be implemented next.'
-      );
+      setMapSpot('');
+      setScreen('virtualMap');
     } else if (destination === 'qr') {
       openScanner();
     } else if (destination === 'profile') {
       setScreen('settings');
     }
   };
+
+  // SCREEN: VIRTUAL MAP (the same Geographical Interactive Map as the web)
+  if (screen === 'virtualMap') {
+    return (
+      <View style={styles.settingsScreen}>
+        <StatusBar barStyle="light-content" />
+        <SettingsHeader title="Virtual Map" />
+        <WebView
+          style={{ flex: 1 }}
+          source={{ uri: `${BASE_URL}/geo-map/?embed=1${mapSpot ? '#' + mapSpot : ''}` }}
+          startInLoadingState
+        />
+        <BottomNavigation active="map" onNavigate={handleNavigation} />
+      </View>
+    );
+  }
 
   // SCREEN 0: SPLASH
   if (screen === 'splash') {
